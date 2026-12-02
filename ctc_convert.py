@@ -40,7 +40,7 @@ from geff.core_io._base_write import write_props_arrays
 from geff_spec import GeffMetadata, RelatedObject
 from geff_spec.utils import add_or_update_props_metadata
 from tqdm import tqdm
-from yaozarrs.v06 import ImageLabel, LabelImage, LabelSource, Multiscale
+from yaozarrs.v06 import Bf2Raw, ImageLabel, LabelImage, LabelSource, Multiscale, Series
 from yaozarrs.write.v06 import prepare_image
 
 # Per-sequence physical metadata, keyed by "<dataset>_<seq>" (e.g. "BF-C2DL-HSC_01")
@@ -298,6 +298,16 @@ def convert_train_sample(
         add_label_ids_to_geff(sample_path, label_name)
 
 
+def write_bf2raw_metadata(root: Path, sequences: list[str]) -> None:
+    """Mark `root` as a bioformats2raw-layout collection with one series per sample."""
+    group = zarr.open_group(root, mode="a", zarr_format=3)
+    group.attrs["ome"] = Bf2Raw().model_dump(mode="json", by_alias=True, exclude_none=True)
+    ome = group.require_group("OME")
+    ome.attrs["ome"] = Series(series=[f"sample_{seq}" for seq in sequences]).model_dump(
+        mode="json", exclude_none=True
+    )
+
+
 def convert_train_dataset(
     dataset_dir: Path,
     out_dir: Path,
@@ -311,7 +321,7 @@ def convert_train_dataset(
     root = Path(out_dir) / f"{name}-train.zarr"
 
     sequences = find_sequences(dataset_dir)
-    zarr.open_group(root, mode="a", zarr_format=3)
+    write_bf2raw_metadata(root, sequences)
     logger.info("Converting %s (%d sequences) -> %s", name, len(sequences), root)
     for i, seq in enumerate(sequences, start=1):
         logger.info("Sequence %s (%d/%d)", seq, i, len(sequences))
@@ -342,7 +352,7 @@ def convert_test_dataset(
     root = Path(out_dir) / f"{name}-test.zarr"
 
     sequences = find_sequences(dataset_dir)
-    zarr.open_group(root, mode="a", zarr_format=3)
+    write_bf2raw_metadata(root, sequences)
     logger.info("Converting %s (%d sequences) -> %s", name, len(sequences), root)
     for i, seq in enumerate(sequences, start=1):
         logger.info("Sequence %s (%d/%d)", seq, i, len(sequences))

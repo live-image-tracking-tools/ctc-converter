@@ -17,6 +17,7 @@ from ctc_convert import (
     find_sequences,
     frame_index,
     slice_index,
+    write_bf2raw_metadata,
     write_label_sequence,
 )
 
@@ -127,6 +128,24 @@ class Test_find_sequences:
     def test_raises_when_empty(self, tmp_path: Path):
         with pytest.raises(FileNotFoundError, match="No sequence directories"):
             find_sequences(tmp_path)
+
+
+class Test_write_bf2raw_metadata:
+    def test_writes_layout_and_series(self, tmp_path: Path):
+        root = tmp_path / "root.zarr"
+        write_bf2raw_metadata(root, ["01", "02"])
+        root_attrs = json.loads((root / "zarr.json").read_text())["attributes"]["ome"]
+        assert root_attrs["bioformats2raw.layout"] == 3
+        series = json.loads((root / "OME" / "zarr.json").read_text())["attributes"]["ome"]
+        assert series["series"] == ["sample_01", "sample_02"]
+
+    def test_train_and_test_datasets_get_series(self, dataset: Path, tmp_path: Path, scales: Path):
+        for convert in (convert_train_dataset, convert_test_dataset):
+            root = convert(dataset, tmp_path / convert.__name__, scales_path=scales)
+            series = json.loads((root / "OME" / "zarr.json").read_text())["attributes"]["ome"]
+            assert series["series"] == ["sample_01", "sample_02"]
+            for name in series["series"]:
+                assert (root / name / "zarr.json").exists()
 
 
 class Test_convert_train_dataset:
